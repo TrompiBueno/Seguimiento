@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Cámara con seguimiento de movimiento</title>
+<style>
+    body {
+        background: #111;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        height: 100vh;
+        margin: 0;
+    }
+
+    canvas {
+        border-radius: 12px;
+        box-shadow: 0 0 30px rgba(0,255,255,0.3);
+        transform-origin: center;
+    }
+
+    video {
+        display: none;
+    }
+</style>
+</head>
+<body>
+
+<video id="video" autoplay></video>
+<canvas id="canvas" width="640" height="480"></canvas>
+
+<script>
+const video = document.getElementById("video");
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+
+let lastFrame = null;
+let offsetX = 0;
+let zoom = 1;
+
+navigator.mediaDevices.getUserMedia({ video: true })
+.then(stream => video.srcObject = stream);
+
+function detectarMovimiento(frame, last) {
+    let movimientoX = 0;
+    let movimientoTotal = 0;
+
+    for (let i = 0; i < frame.data.length; i += 40) {
+        let diff = Math.abs(frame.data[i] - last.data[i]);
+        if (diff > 20) {
+            let x = (i / 4) % canvas.width;
+            movimientoX += x - canvas.width / 2;
+            movimientoTotal++;
+        }
+    }
+
+    return { movimientoX, movimientoTotal };
+}
+
+function loop() {
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    let frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
+
+    if (lastFrame) {
+        const mov = detectarMovimiento(frame, lastFrame);
+
+        offsetX += mov.movimientoX * 0.00002;
+        offsetX = Math.max(-100, Math.min(100, offsetX));
+
+        zoom += mov.movimientoTotal * 0.000002;
+        zoom = Math.max(0.9, Math.min(1.4, zoom));
+    }
+
+    ctx.setTransform(
+        zoom, 0,
+        0, zoom,
+        -offsetX * zoom,
+        -(zoom - 1) * canvas.height / 2
+    );
+
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    lastFrame = frame;
+    requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+
+</body>
+</html>
